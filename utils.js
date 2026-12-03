@@ -20,7 +20,7 @@ function formatTime(time) {
     return time.slice(0, 5)
 }
 
-// required = false: без токена эндпоинт открыт, так работает cron в DigitalOcean
+// required = false: без токена эндпоинт открыт (прежнее поведение для установок с MySQL)
 function isPublishAuthorized(authorizationHeader, token, { required = false } = {}) {
     if (!token) return !required
     const expected = Buffer.from(`Bearer ${token}`)

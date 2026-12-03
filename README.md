@@ -97,8 +97,22 @@ In production the bot runs as a webhook on an Express server. It also exposes a 
 
 **Example cron for daily digest** (every day at 09:00):
 ```bash
-0 9 * * * curl -s https://your-domain.com/publish-today-events
+0 9 * * * curl -s -H "Authorization: Bearer $PUBLISH_TOKEN" https://your-domain.com/publish-today-events
 ```
+
+If `PUBLISH_TOKEN` is set, the endpoint requires the `Authorization: Bearer <token>` header. With SQLite (`STORAGE` set) the token is mandatory.
+
+### Railway (SQLite on a volume)
+
+Setting `STORAGE` switches production to SQLite. The Railway project is described in `.railway/railway.ts`: the bot service with a volume at `/data` and a daily cron service that calls `/publish-today-events`. `TG_TOKEN` and `PUBLISH_TOKEN` are set in Railway, not in the file.
+
+```bash
+npm install
+railway config plan    # preview
+railway config apply   # apply
+```
+
+On start the service runs `npm run start:railway`: it swaps in an uploaded `<STORAGE>.incoming` database if there is one, runs migrations and starts the bot. `MAINTENANCE=1` keeps the service up without the bot so volume files can be managed.
 
 ## Database Migrations
 
