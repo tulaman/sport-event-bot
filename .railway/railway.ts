@@ -2,7 +2,7 @@ import { defineRailway, github, image, preserve, project, service, volume } from
 
 // false - проверка с тестовым ботом и тестовым каналом.
 // true  - после переключения: боевой канал из config/production.json.
-const CUTOVER = false;
+const CUTOVER = true;
 
 // Нужны только пока CUTOVER = false
 const TEST_CHANNEL_ID = "@test_sport_event"; // id тестового канала, куда добавлен тестовый бот
