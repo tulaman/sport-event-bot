@@ -1068,8 +1068,14 @@ bot.on(message('text'), async (ctx) => {
 })
 
 // Enable graceful stop
-process.once('SIGINT', () => bot.stop('SIGINT'))
-process.once('SIGTERM', () => bot.stop('SIGTERM'))
+// В режиме webhook bot.launch() не вызывается, и bot.stop() бросил бы
+// "Bot is not running!": процесс падал при каждой остановке
+const shutdown = (signal) => {
+    if (process.env.NODE_ENV === 'production') process.exit(0)
+    bot.stop(signal)
+}
+process.once('SIGINT', () => shutdown('SIGINT'))
+process.once('SIGTERM', () => shutdown('SIGTERM'))
 
 // TODO:
 // - notifications about event (1 hour before)

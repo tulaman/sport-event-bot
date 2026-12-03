@@ -179,3 +179,28 @@ test('MAINTENANCE=1 держит сервис запущенным без бот
     assert.ok(!fs.existsSync(env.STORAGE), 'база не должна создаваться')
     assert.ok(fs.existsSync(`${env.STORAGE}.incoming`))
 })
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+    test(`в режиме webhook ${signal} завершает процесс без ошибки`, async (t) => {
+        const env = {
+            NODE_ENV: 'production',
+            STORAGE: tmpFile('stop.sqlite'),
+            TG_TOKEN: '123:test',
+            PORT: signal === 'SIGTERM' ? '38127' : '38128',
+            WEBHOOK_DOMAIN: 'https://example.test',
+        }
+        migrate(env)
+        const app = start(['-r', './test/stub-telegram.js', 'app.js'], env)
+        t.after(() => app.kill('SIGKILL'))
+        let errors = ''
+        app.stderr.on('data', (chunk) => (errors += chunk))
+        await waitFor(app, /Listening/)
+
+        const code = await new Promise((resolve) => {
+            app.on('exit', resolve)
+            app.kill(signal)
+        })
+        assert.strictEqual(code, 0, errors)
+        assert.doesNotMatch(errors, /not running/)
+    })
+}
