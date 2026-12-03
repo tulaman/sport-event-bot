@@ -3,25 +3,25 @@ const config = require('./config')
 const fs = require('fs')
 const { formatTime } = require('./utils')
 
-// Путь к файлу CA сертификата
-const caCertificate = fs.readFileSync('./config/ca-certificate.crt');
+const STORAGE = process.env.STORAGE
 
-const STORAGE = process.env.STORAGE || ':memory:'
-
-const sequelize = process.env.NODE_ENV === "production" ?
+// MySQL только в production без STORAGE (приложение в DO), иначе SQLite
+const sequelize = process.env.NODE_ENV === "production" && !STORAGE ?
     new Sequelize(config.DB_NAME, config.DB_USER, process.env.DB_PASSWORD, {
         dialect: 'mysql',
         host: config.DB_HOST,
         port: config.DB_PORT,
         dialectOptions: {
             ssl: {
-                ca: caCertificate
+                // Путь к файлу CA сертификата
+                ca: fs.readFileSync('./config/ca-certificate.crt')
             }
         }
     }) :
     new Sequelize({
         dialect: 'sqlite',
-        storage: STORAGE
+        storage: STORAGE || ':memory:',
+        logging: process.env.NODE_ENV === 'production' ? false : console.log
     })
 
 

@@ -8,20 +8,12 @@ const config = require('./config')
 // Configuration
 const apiId = Number(process.env.TG_API_ID)
 const apiHash = process.env.TG_API_HASH
-const stringSession = new StringSession(process.env.TG_STRING_SESSION || '')
 const targetChat = process.env.TG_TARGET_CHAT || config.public_channel_id // Group chat ID
 const ACTIVITY_WINDOW_DAYS = Number(
     process.env.ACTIVITY_WINDOW_DAYS ||
         config.activity_monitoring?.window_days ||
         30
 )
-
-if (!apiId || !apiHash || !stringSession || !targetChat) {
-    console.error(
-        'Missing required env vars (TG_API_ID, TG_API_HASH, TG_STRING_SESSION, TG_TARGET_CHAT)'
-    )
-    process.exit(1)
-}
 
 // Update user's last message date
 async function updateUserLastMessage(telegramId, messageDate) {
@@ -203,7 +195,17 @@ async function updateUserActivityStatus() {
 
 // Main function
 async function main() {
+    // Проверка здесь, а не при подключении модуля: app.js берёт отсюда
+    // только updateUserLastBotActivity и не должен требовать TG_API_*
+    if (!apiId || !apiHash || !targetChat) {
+        console.error(
+            'Missing required env vars (TG_API_ID, TG_API_HASH, TG_STRING_SESSION, TG_TARGET_CHAT)'
+        )
+        process.exit(1)
+    }
+
     console.log('Starting activity monitor...')
+    const stringSession = new StringSession(process.env.TG_STRING_SESSION || '')
 
     const client = new TelegramClient(stringSession, apiId, apiHash, {
         connectionRetries: 5,

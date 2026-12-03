@@ -2,33 +2,38 @@
 
 module.exports = {
   async up(queryInterface, Sequelize) {
-    // Add activity tracking fields to users table
-    await queryInterface.addColumn('users', 'last_message_date', {
+    // На базе, созданной sync(), часть колонок уже есть: добавляем только недостающие
+    const columns = await queryInterface.describeTable('users');
+    const addColumn = async (name, definition) => {
+      if (!columns[name]) await queryInterface.addColumn('users', name, definition);
+    };
+
+    await addColumn('last_message_date', {
       type: Sequelize.DATE,
       allowNull: true,
       comment: 'Date of user\'s last message in the group'
     });
 
-    await queryInterface.addColumn('users', 'last_reaction_date', {
+    await addColumn('last_reaction_date', {
       type: Sequelize.DATE,
       allowNull: true,
       comment: 'Date of user\'s last reaction in the group'
     });
 
-    await queryInterface.addColumn('users', 'last_bot_activity_date', {
+    await addColumn('last_bot_activity_date', {
       type: Sequelize.DATE,
       allowNull: true,
       comment: 'Date of user\'s last activity in the bot (event creation/participation)'
     });
 
-    await queryInterface.addColumn('users', 'is_active', {
+    await addColumn('is_active', {
       type: Sequelize.BOOLEAN,
       defaultValue: true,
       allowNull: false,
       comment: 'Whether user is considered active based on recent activity'
     });
 
-    await queryInterface.addColumn('users', 'is_exempt_from_activity_check', {
+    await addColumn('is_exempt_from_activity_check', {
       type: Sequelize.BOOLEAN,
       defaultValue: false,
       allowNull: false,
@@ -36,13 +41,15 @@ module.exports = {
     });
 
     // Add index for performance
-    await queryInterface.addIndex('users', ['is_active'], {
-      name: 'idx_users_is_active'
-    });
-
-    await queryInterface.addIndex('users', ['is_exempt_from_activity_check'], {
-      name: 'idx_users_is_exempt'
-    });
+    const indexes = (await queryInterface.showIndex('users')).map((index) => index.name);
+    for (const [column, name] of [
+      ['is_active', 'idx_users_is_active'],
+      ['is_exempt_from_activity_check', 'idx_users_is_exempt']
+    ]) {
+      if (!indexes.includes(name)) {
+        await queryInterface.addIndex('users', [column], { name });
+      }
+    }
   },
 
   async down(queryInterface, Sequelize) {

@@ -7,7 +7,10 @@
         "dev": "export NODE_ENV=development && nodemon app.js",
         "db:migrate": "sequelize-cli db:migrate",
         "db:migrate:undo": "sequelize-cli db:migrate:undo",
-        "db:migrate:status": "sequelize-cli db:migrate:status"
+        "db:migrate:status": "sequelize-cli db:migrate:status",
+        "test": "node --test test/*.test.js",
+        "start:railway": "node scripts/swap-db.js && sequelize-cli db:migrate && exec node app.js",
+        "db:import": "node scripts/mysql-to-sqlite.js"
     },
     "dependencies": {
         "@dotenvx/dotenvx": "^1.15.0",
@@ -21,13 +24,13 @@
         "mustache": "^4.2.0",
         "p-limit": "^6.2.0",
         "sequelize": "^6.37.3",
+        "sequelize-cli": "^6.6.2",
         "sqlite3": "^5.1.7",
         "telegraf": "^4.16.3",
         "telegram": "^2.26.22",
         "telegram-inline-calendar": "^1.8.0"
     },
     "devDependencies": {
-        "nodemon": "^3.1.4",
-        "sequelize-cli": "^6.6.2"
+        "nodemon": "^3.1.4"
     }
 }

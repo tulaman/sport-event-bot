@@ -10,7 +10,7 @@ const {
     Event,
     User,
 } = require('./db')
-const { formatDate } = require('./utils')
+const { formatDate, isPublishAuthorized } = require('./utils')
 const { updateUserLastBotActivity } = require('./activity_monitor')
 const mustache = require('mustache')
 const sequelize = require('sequelize')
@@ -1218,6 +1218,13 @@ async function publishEventsToChannel(respond) {
 
 // Web endpoint handler
 const publishTodayEvents = async (req, res) => {
+    // STORAGE задан только на Railway: там без токена публикация закрыта
+    const authorized = isPublishAuthorized(
+        req.get('authorization'),
+        process.env.PUBLISH_TOKEN,
+        { required: Boolean(process.env.STORAGE) }
+    )
+    if (!authorized) return res.sendStatus(401)
     await publishEventsToChannel(async (result) => {
         if (!result.success) {
             return res.status(500).send(config.messages.web_publish_error)
@@ -1234,7 +1241,7 @@ const publishTodayEvents = async (req, res) => {
 
 if (process.env.NODE_ENV === 'production') {
     // Creating the web server with webhooks
-    const PORT = config.PORT || 3000
+    const PORT = process.env.PORT || config.PORT || 3000
     const app = express()
 
     async function setupWebhook() {

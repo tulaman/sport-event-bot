@@ -1,3 +1,5 @@
+const { timingSafeEqual } = require('crypto')
+
 function formatDate(date) {
     // Опции для форматирования даты
     const options = { weekday: 'long', day: 'numeric', month: 'long' };
@@ -18,4 +20,12 @@ function formatTime(time) {
     return time.slice(0, 5)
 }
 
-module.exports = { formatDate, formatTime }
+// required = false: без токена эндпоинт открыт, так работает cron в DigitalOcean
+function isPublishAuthorized(authorizationHeader, token, { required = false } = {}) {
+    if (!token) return !required
+    const expected = Buffer.from(`Bearer ${token}`)
+    const given = Buffer.from(authorizationHeader || '')
+    return given.length === expected.length && timingSafeEqual(given, expected)
+}
+
+module.exports = { formatDate, formatTime, isPublishAuthorized }

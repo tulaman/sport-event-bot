@@ -27,4 +27,11 @@ try {
     console.error('Error loading YAML configuration files:', error)
 }
 
+// Переопределения из окружения: домен Railway и тестовый бот/канал на время проверки
+const webhookDomain = process.env.WEBHOOK_DOMAIN ||
+    (process.env.RAILWAY_PUBLIC_DOMAIN && `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`)
+if (webhookDomain) finalConfig.WEBHOOK_DOMAIN = webhookDomain
+if (process.env.PUBLIC_CHANNEL_ID) finalConfig.public_channel_id = process.env.PUBLIC_CHANNEL_ID
+if (process.env.BOT_USERNAME) finalConfig.BOT_USERNAME = process.env.BOT_USERNAME
+
 module.exports = finalConfig;
