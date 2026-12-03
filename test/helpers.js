@@ -45,4 +45,12 @@ const migrate = (env) => {
 const start = (args, env) =>
     spawn(process.execPath, args, { cwd: ROOT, env: baseEnv(env) })
 
-module.exports = { ROOT, tmpFile, run, evaluate, migrate, start }
+// Отдельная группа процессов: npm запускает дочерние, убивать нужно всех
+const startScript = (name, env) =>
+    spawn('npm', ['run', name], {
+        cwd: ROOT,
+        env: baseEnv(env),
+        detached: true,
+    })
+
+module.exports = { ROOT, tmpFile, run, evaluate, migrate, start, startScript }

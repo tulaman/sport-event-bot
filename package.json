@@ -9,7 +9,7 @@
         "db:migrate:undo": "sequelize-cli db:migrate:undo",
         "db:migrate:status": "sequelize-cli db:migrate:status",
         "test": "node --test test/*.test.js",
-        "start:railway": "node scripts/swap-db.js && sequelize-cli db:migrate && exec node app.js",
+        "start:railway": "if [ \"$MAINTENANCE\" = 1 ]; then exec node scripts/maintenance.js; fi; node scripts/swap-db.js && sequelize-cli db:migrate && exec node app.js",
         "db:import": "node scripts/mysql-to-sqlite.js"
     },
     "dependencies": {
@@ -31,6 +31,7 @@
         "telegram-inline-calendar": "^1.8.0"
     },
     "devDependencies": {
-        "nodemon": "^3.1.4"
+        "nodemon": "^3.1.4",
+        "railway": "^3.20.3"
     }
 }

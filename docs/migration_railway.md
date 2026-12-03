@@ -86,7 +86,12 @@ STORAGE=rehearsal.sqlite NODE_ENV=production npm run db:import
 при согласии повторить с `SKIP_ORPHANS=1` на новом файле. Любая другая ошибка здесь
 означает, что схема боевой базы не такая, как ожидает скрипт: дальше не идти.
 
-**Проверить загрузку на volume** этим же файлом:
+**Проверить загрузку на volume** этим же файлом. Команды `volume files` работают только
+при запущенном сервисе `bot`, поэтому сначала убедиться, что деплой прошёл:
+
+```bash
+railway service list
+```
 
 ```bash
 railway volume files --volume bot-data upload rehearsal.sqlite /bot.sqlite.incoming --overwrite
@@ -187,14 +192,28 @@ railway cron list --service publish-today-events
 8. Закоммитить и запушить `CUTOVER = true` в `railway-migration`. Иначе `config apply`
    из старой копии файла вернёт тестовый канал.
 
-**Если в логах «не годится, база не тронута»** и бот не стартует, убрать загруженный файл
-или залить исправный поверх него (шаг 4), затем `railway redeploy --service bot`:
+**Если в логах «не годится, база не тронута»**, бот не стартует, а команды `volume files`
+без запущенного сервиса не работают. Включить режим обслуживания (переменная запускает деплой):
+
+```bash
+railway variable set MAINTENANCE=1 --service bot
+```
+
+Дождаться в логах «Режим обслуживания», убрать негодный файл и загрузить исправный (шаг 4):
 
 ```bash
 railway volume files --volume bot-data delete /bot.sqlite.incoming --yes
 ```
 
-Работают ли команды `volume files`, пока сервис падает при старте, не проверено.
+Затем выключить режим и убедиться, что бот стартовал:
+
+```bash
+railway variable delete MAINTENANCE --service bot
+```
+
+```bash
+railway redeploy --service bot
+```
 
 **Если что-то пошло не так.** Простого отката в DO нет: там старый токен. Сначала чинить
 на Railway: Telegram хранит непринятые сообщения до суток. Для возврата в DO пришлось бы

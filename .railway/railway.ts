@@ -5,8 +5,8 @@ import { defineRailway, github, image, preserve, project, service, volume } from
 const CUTOVER = false;
 
 // Нужны только пока CUTOVER = false
-const TEST_CHANNEL_ID = ""; // id тестового канала, куда добавлен тестовый бот
-const TEST_BOT_USERNAME = ""; // username тестового бота без @
+const TEST_CHANNEL_ID = "@test_sport_event"; // id тестового канала, куда добавлен тестовый бот
+const TEST_BOT_USERNAME = "dev_sport_event_bot"; // username тестового бота без @
 
 // Не main, пока жив DigitalOcean: он пересобирается на каждый push в main.
 // После удаления приложения в DO смержить ветку и поменять на "main".

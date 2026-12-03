@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert')
-const { tmpFile, run, evaluate, migrate, start } = require('./helpers')
+const fs = require('fs')
+const { tmpFile, run, evaluate, migrate, start, startScript } = require('./helpers')
 
 const CONFIG = `const c = require('./config');
 console.log(JSON.stringify([c.WEBHOOK_DOMAIN, c.public_channel_id, c.BOT_USERNAME]))`
@@ -156,4 +157,25 @@ test('приложение на SQLite защищает публикацию т�
     })
     assert.strictEqual(ok.status, 200)
     assert.match(log, /TG sendMessage .*"chat_id":"-100999"/)
+})
+
+test('MAINTENANCE=1 держит сервис запущенным без бота и базы', async (t) => {
+    const env = {
+        NODE_ENV: 'production',
+        STORAGE: tmpFile('maintenance.sqlite'),
+        PORT: '38126',
+        MAINTENANCE: '1',
+    }
+    // Негодный файл, из-за которого обычный старт падал бы
+    fs.writeFileSync(`${env.STORAGE}.incoming`, 'обрезанный файл'.repeat(100))
+    const app = startScript('start:railway', env)
+    t.after(() => process.kill(-app.pid, 'SIGKILL'))
+    await waitFor(app, /Режим обслуживания/)
+
+    const url = 'http://127.0.0.1:38126'
+    assert.strictEqual((await fetch(`${url}/about`)).status, 200)
+    const update = await fetch(`${url}/telegraf/abc`, { method: 'POST' })
+    assert.strictEqual(update.status, 503)
+    assert.ok(!fs.existsSync(env.STORAGE), 'база не должна создаваться')
+    assert.ok(fs.existsSync(`${env.STORAGE}.incoming`))
 })
