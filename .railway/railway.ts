@@ -1,31 +1,12 @@
 import { defineRailway, github, image, preserve, project, service, volume } from "railway/iac";
 
-// false - проверка с тестовым ботом и тестовым каналом.
-// true  - после переключения: боевой канал из config/production.json.
-const CUTOVER = true;
-
-// Нужны только пока CUTOVER = false
-const TEST_CHANNEL_ID = "@test_sport_event"; // id тестового канала, куда добавлен тестовый бот
-const TEST_BOT_USERNAME = "dev_sport_event_bot"; // username тестового бота без @
-
-// Не main, пока жив DigitalOcean: он пересобирается на каждый push в main.
-// После удаления приложения в DO смержить ветку и поменять на "main".
-const BRANCH = "railway-migration";
-
 const REGION = "europe-west4-drams3a"; // Амстердам
 
 export default defineRailway(() => {
-  // С пустыми значениями бот молча взял бы боевые канал и username
-  if (!CUTOVER) {
-    for (const [name, value] of Object.entries({ TEST_CHANNEL_ID, TEST_BOT_USERNAME })) {
-      if (!value) throw new Error(`Заполни ${name} в .railway/railway.ts`);
-    }
-  }
-
   const data = volume("bot-data", { region: REGION, sizeMB: 1024 });
 
   const bot = service("bot", {
-    source: github("tulaman/sport-event-bot", { branch: BRANCH }),
+    source: github("tulaman/sport-event-bot", { branch: "main" }),
     start: "npm run start:railway",
     healthcheck: "/about",
     // Строго один экземпляр: SQLite лежит на volume
@@ -38,17 +19,10 @@ export default defineRailway(() => {
       RAILPACK_NODE_VERSION: "22",
       TG_TOKEN: preserve(),
       PUBLISH_TOKEN: preserve(),
-      ...(CUTOVER
-        ? {}
-        : {
-            PUBLIC_CHANNEL_ID: TEST_CHANNEL_ID,
-            BOT_USERNAME: TEST_BOT_USERNAME,
-          }),
     },
   });
 
-  // Замена воркера docker-cron: 03:00 UTC = 06:00 по Москве.
-  // Создаётся сразу, чтобы проверить его на тестовом канале.
+  // Ежедневный пост о сегодняшних мероприятиях: 03:00 UTC = 06:00 по Москве
   const publish = service("publish-today-events", {
     source: image("curlimages/curl:8.23.0"),
     start:

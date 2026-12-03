@@ -54,29 +54,16 @@ const resources = (values) => {
     return Object.fromEntries(JSON.parse(result.stdout).map((r) => [r.name, r]))
 }
 
-const filled = {
-    CUTOVER: false,
-    TEST_CHANNEL_ID: '-100999',
-    TEST_BOT_USERNAME: 'TestBot',
-}
-
-test('пустые тестовые значения не дают применить конфигурацию', () => {
-    for (const name of ['TEST_CHANNEL_ID', 'TEST_BOT_USERNAME']) {
-        const result = evaluate({ ...filled, [name]: '' })
-        assert.notStrictEqual(result.status, 0)
-        assert.match(result.stderr, new RegExp(name))
-    }
+test('Railway деплоит main, а cron публикует ежедневно', () => {
+    const found = resources({})
+    assert.strictEqual(found.bot.source.branch, 'main')
+    assert.ok(found['publish-today-events'], 'нет cron-сервиса')
+    assert.doesNotMatch(found['publish-today-events'].source.image, /:latest$/)
+    assert.strictEqual(found['publish-today-events'].deploy.cronSchedule, '0 3 * * *')
 })
 
-test('cron создаётся уже на тестовом этапе и при переключении', () => {
-    for (const values of [filled, { ...filled, CUTOVER: true, TEST_CHANNEL_ID: '' }]) {
-        const found = resources(values)
-        assert.ok(found['publish-today-events'], 'нет cron-сервиса')
-        assert.doesNotMatch(found['publish-today-events'].source.image, /:latest$/)
-        assert.strictEqual('PUBLIC_CHANNEL_ID' in found.bot.env, !values.CUTOVER)
-    }
-})
-
-test('до переключения Railway не деплоит main', () => {
-    assert.notStrictEqual(resources(filled).bot.source.branch, 'main')
+test('бот пишет в боевой канал: тестовых переопределений нет', () => {
+    const { env } = resources({}).bot
+    assert.ok(!('PUBLIC_CHANNEL_ID' in env))
+    assert.ok(!('BOT_USERNAME' in env))
 })
