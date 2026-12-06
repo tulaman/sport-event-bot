@@ -1263,8 +1263,12 @@ if (process.env.NODE_ENV === 'production') {
 
     async function setupWebhook() {
         // Set the bot API endpoint
+        // allowed_updates задаём явно: без него Telegram сохраняет прежний
+        // фильтр, и однажды выставленный извне ["message", ...] молча
+        // отрезал нажатия кнопок (callback_query).
         const webhook = await bot.createWebhook({
             domain: config.WEBHOOK_DOMAIN,
+            allowed_updates: ['message', 'callback_query', 'my_chat_member'],
         })
         app.use(webhook)
     }
