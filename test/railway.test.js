@@ -204,3 +204,62 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
         assert.doesNotMatch(errors, /not running/)
     })
 }
+
+test('сетевая ошибка повторяется, ошибка Telegram и прочие нет', async () => {
+    const { withNetworkRetry } = require('../utils')
+    const network = Object.assign(new Error('timeout'), { type: 'system', code: 'ETIMEDOUT' })
+    let calls = 0
+    const ok = await withNetworkRetry(async () => {
+        if (++calls < 3) throw network
+        return 'sent'
+    }, { delayMs: 1 })
+    assert.strictEqual(ok, 'sent')
+    assert.strictEqual(calls, 3)
+
+    calls = 0
+    await assert.rejects(
+        withNetworkRetry(async () => {
+            calls++
+            throw network
+        }, { delayMs: 1 })
+    )
+    assert.strictEqual(calls, 3)
+
+    calls = 0
+    const telegramError = Object.assign(new Error('Bad Request'), { response: { error_code: 400 } })
+    await assert.rejects(
+        withNetworkRetry(async () => {
+            calls++
+            throw telegramError
+        }, { delayMs: 1 })
+    )
+    assert.strictEqual(calls, 1)
+})
+
+test('публикация переживает обрыв соединения с Telegram', async (t) => {
+    const env = {
+        NODE_ENV: 'production',
+        STORAGE: tmpFile('retry.sqlite'),
+        TG_TOKEN: '123:test',
+        PORT: '38129',
+        PUBLISH_TOKEN: 's3cret',
+        WEBHOOK_DOMAIN: 'https://example.test',
+        PUBLIC_CHANNEL_ID: '-100999',
+        STUB_FAIL_SENDS: '1',
+    }
+    migrate(env)
+    const app = start(['-r', './test/stub-telegram.js', 'app.js'], env)
+    let log = ''
+    app.stdout.on('data', (chunk) => (log += chunk))
+    t.after(() => app.kill('SIGKILL'))
+    await waitFor(app, /Listening/)
+
+    const response = await fetch('http://127.0.0.1:38129/publish-today-events', {
+        headers: { Authorization: 'Bearer s3cret' },
+    })
+    assert.strictEqual(response.status, 200)
+    assert.match(log, /TG sendMessage FAILED ETIMEDOUT/)
+    assert.match(log, /TG sendMessage keepAlive=\S+ .*"chat_id":"-100999"/)
+    // Соединения не переиспользуются: после ночного простоя мёртвого сокета не будет
+    assert.match(log, /TG sendMessage keepAlive=false/)
+})

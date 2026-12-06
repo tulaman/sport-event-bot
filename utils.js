@@ -28,4 +28,18 @@ function isPublishAuthorized(authorizationHeader, token, { required = false } = 
     return given.length === expected.length && timingSafeEqual(given, expected)
 }
 
-module.exports = { formatDate, formatTime, isPublishAuthorized }
+// Повторяет вызов при сетевой ошибке (соединение не установлено или оборвано).
+// Ответы Telegram с ошибкой не повторяются: запрос до него дошёл.
+async function withNetworkRetry(fn, { attempts = 3, delayMs = 2000 } = {}) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await fn()
+        } catch (error) {
+            if (error.type !== 'system' || attempt >= attempts) throw error
+            console.warn(`Сетевая ошибка ${error.code}, попытка ${attempt + 1} из ${attempts}`)
+            await new Promise((resolve) => setTimeout(resolve, delayMs))
+        }
+    }
+}
+
+module.exports = { formatDate, formatTime, isPublishAuthorized, withNetworkRetry }

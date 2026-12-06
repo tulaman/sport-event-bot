@@ -2,6 +2,7 @@ require('@dotenvx/dotenvx').config()
 const config = require('./config')
 const { Telegraf, Markup } = require('telegraf')
 const express = require('express')
+const https = require('https')
 const { message } = require('telegraf/filters')
 const {
     db,
@@ -10,7 +11,7 @@ const {
     Event,
     User,
 } = require('./db')
-const { formatDate, isPublishAuthorized } = require('./utils')
+const { formatDate, isPublishAuthorized, withNetworkRetry } = require('./utils')
 const { updateUserLastBotActivity } = require('./activity_monitor')
 const mustache = require('mustache')
 const sequelize = require('sequelize')
@@ -18,7 +19,11 @@ const Op = sequelize.Op
 const Calendar = require('telegram-inline-calendar')
 const dayjs = require('dayjs')
 
-const bot = new Telegraf(process.env.TG_TOKEN)
+// Без keep-alive: соединение, простоявшее ночь, могло оборваться в сети,
+// и утренний запрос к Telegram падал с ETIMEDOUT
+const bot = new Telegraf(process.env.TG_TOKEN, {
+    telegram: { agent: new https.Agent({ keepAlive: false }) },
+})
 
 bot.telegram.setMyCommands(
     [
@@ -1156,10 +1161,12 @@ async function publishEventsToChannel(respond) {
         })
 
         // Send header message to channel
-        await bot.telegram.sendMessage(
-            config.public_channel_id,
-            config.messages.events_for_today,
-            { parse_mode: 'HTML' }
+        await withNetworkRetry(() =>
+            bot.telegram.sendMessage(
+                config.public_channel_id,
+                config.messages.events_for_today,
+                { parse_mode: 'HTML' }
+            )
         )
 
         if (events.length === 0) {
@@ -1172,10 +1179,12 @@ async function publishEventsToChannel(respond) {
                     ),
                 ],
             ])
-            await bot.telegram.sendMessage(config.public_channel_id, message, {
-                parse_mode: 'HTML',
-                reply_markup: keyboard.reply_markup,
-            })
+            await withNetworkRetry(() =>
+                bot.telegram.sendMessage(config.public_channel_id, message, {
+                    parse_mode: 'HTML',
+                    reply_markup: keyboard.reply_markup,
+                })
+            )
             return await respond({
                 success: true,
                 count: 0,
@@ -1200,10 +1209,12 @@ async function publishEventsToChannel(respond) {
                 ])
             }
 
-            await bot.telegram.sendMessage(config.public_channel_id, message, {
-                parse_mode: 'HTML',
-                reply_markup: keyboard ? keyboard.reply_markup : undefined,
-            })
+            await withNetworkRetry(() =>
+                bot.telegram.sendMessage(config.public_channel_id, message, {
+                    parse_mode: 'HTML',
+                    reply_markup: keyboard ? keyboard.reply_markup : undefined,
+                })
+            )
         }
 
         return await respond({
