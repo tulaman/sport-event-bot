@@ -11,7 +11,7 @@ const {
     Event,
     User,
 } = require('./db')
-const { formatDate, isPublishAuthorized, withNetworkRetry } = require('./utils')
+const { formatDate, isPublishAuthorized, retryTelegramCalls } = require('./utils')
 const { updateUserLastBotActivity } = require('./activity_monitor')
 const mustache = require('mustache')
 const sequelize = require('sequelize')
@@ -20,10 +20,13 @@ const Calendar = require('telegram-inline-calendar')
 const dayjs = require('dayjs')
 
 // Без keep-alive: соединение, простоявшее ночь, могло оборваться в сети,
-// и утренний запрос к Telegram падал с ETIMEDOUT
+// и утренний запрос к Telegram падал с ETIMEDOUT.
+// family: 4 — иначе Node даёт IPv4 только 250 мс и переключается на IPv6,
+// которого на Railway нет: медленное соединение сразу падало с ETIMEDOUT
 const bot = new Telegraf(process.env.TG_TOKEN, {
-    telegram: { agent: new https.Agent({ keepAlive: false }) },
+    telegram: { agent: new https.Agent({ keepAlive: false, family: 4 }) },
 })
+retryTelegramCalls(bot.telegram)
 
 bot.telegram.setMyCommands(
     [
@@ -70,6 +73,12 @@ bot.catch((err, ctx) => {
         console.log(`🛜 bot was blocked by the user: ${ctx.chat.id}`)
         removeUser(ctx.chat.id)
     }
+})
+
+// Telegraf создаёт для каждого обновления отдельный клиент
+bot.use((ctx, next) => {
+    retryTelegramCalls(ctx.telegram)
+    return next()
 })
 
 bot.use(async (ctx, next) => {
@@ -1167,12 +1176,10 @@ async function publishEventsToChannel(respond) {
         })
 
         // Send header message to channel
-        await withNetworkRetry(() =>
-            bot.telegram.sendMessage(
-                config.public_channel_id,
-                config.messages.events_for_today,
-                { parse_mode: 'HTML' }
-            )
+        await bot.telegram.sendMessage(
+            config.public_channel_id,
+            config.messages.events_for_today,
+            { parse_mode: 'HTML' }
         )
 
         if (events.length === 0) {
@@ -1185,12 +1192,10 @@ async function publishEventsToChannel(respond) {
                     ),
                 ],
             ])
-            await withNetworkRetry(() =>
-                bot.telegram.sendMessage(config.public_channel_id, message, {
-                    parse_mode: 'HTML',
-                    reply_markup: keyboard.reply_markup,
-                })
-            )
+            await bot.telegram.sendMessage(config.public_channel_id, message, {
+                parse_mode: 'HTML',
+                reply_markup: keyboard.reply_markup,
+            })
             return await respond({
                 success: true,
                 count: 0,
@@ -1215,12 +1220,10 @@ async function publishEventsToChannel(respond) {
                 ])
             }
 
-            await withNetworkRetry(() =>
-                bot.telegram.sendMessage(config.public_channel_id, message, {
-                    parse_mode: 'HTML',
-                    reply_markup: keyboard ? keyboard.reply_markup : undefined,
-                })
-            )
+            await bot.telegram.sendMessage(config.public_channel_id, message, {
+                parse_mode: 'HTML',
+                reply_markup: keyboard ? keyboard.reply_markup : undefined,
+            })
         }
 
         return await respond({
@@ -1268,6 +1271,9 @@ if (process.env.NODE_ENV === 'production') {
     const app = express()
 
     async function setupWebhook() {
+        // Заранее: неудачный getMe при первом обновлении Telegraf запоминает
+        // навсегда, и бот перестаёт отвечать
+        bot.botInfo = await bot.telegram.getMe()
         // Set the bot API endpoint
         // allowed_updates задаём явно: без него Telegram сохраняет прежний
         // фильтр, и однажды выставленный извне ["message", ...] молча
@@ -1278,7 +1284,11 @@ if (process.env.NODE_ENV === 'production') {
         })
         app.use(webhook)
     }
-    setupWebhook().catch(console.error)
+    // Без вебхука бот не получает сообщений: выходим, чтобы Railway перезапустил
+    setupWebhook().catch((err) => {
+        console.error('❌ Webhook setup failed', err)
+        process.exit(1)
+    })
 
     // New endpoint to publish today's events
     app.get('/publish-today-events', publishTodayEvents)

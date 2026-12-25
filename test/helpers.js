@@ -53,4 +53,26 @@ const startScript = (name, env) =>
         detached: true,
     })
 
-module.exports = { ROOT, tmpFile, run, evaluate, migrate, start, startScript }
+const waitFor = (child, pattern) =>
+    new Promise((resolve, reject) => {
+        let output = ''
+        const timer = setTimeout(
+            () => reject(new Error(`timeout:\n${output}`)),
+            30000
+        )
+        const onData = (chunk) => {
+            output += chunk
+            if (pattern.test(output)) {
+                clearTimeout(timer)
+                resolve()
+            }
+        }
+        child.stdout.on('data', onData)
+        child.stderr.on('data', onData)
+        child.on('exit', (code) => {
+            clearTimeout(timer)
+            reject(new Error(`exit ${code}:\n${output}`))
+        })
+    })
+
+module.exports = { ROOT, tmpFile, run, evaluate, migrate, start, startScript, waitFor }

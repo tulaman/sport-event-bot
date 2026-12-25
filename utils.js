@@ -42,4 +42,16 @@ async function withNetworkRetry(fn, { attempts = 3, delayMs = 2000 } = {}) {
     }
 }
 
-module.exports = { formatDate, formatTime, isPublishAuthorized, withNetworkRetry }
+// Включает повтор для всех запросов клиента Telegram, в том числе из библиотек
+function retryTelegramCalls(telegram) {
+    const callApi = telegram.callApi.bind(telegram)
+    telegram.callApi = (...args) => withNetworkRetry(() => callApi(...args))
+}
+
+module.exports = {
+    formatDate,
+    formatTime,
+    isPublishAuthorized,
+    withNetworkRetry,
+    retryTelegramCalls,
+}
