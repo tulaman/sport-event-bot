@@ -99,12 +99,12 @@ bot.start(async (ctx) => {
         },
     })
     ctx.user = user
-    ctx.reply(config.messages.start)
+    await ctx.reply(config.messages.start)
 })
 
 // Help command
-bot.command('help', (ctx) => {
-    ctx.reply(config.messages.start)
+bot.command('help', async (ctx) => {
+    await ctx.reply(config.messages.start)
 })
 
 // Commands to interact with the bot
@@ -130,14 +130,14 @@ bot.command('find', async (ctx) => {
         [Markup.button.callback(BUTTON_LABELS.find_week, 'find_week')],
         [Markup.button.callback(BUTTON_LABELS.find_all, 'find_all')],
     ])
-    ctx.reply('Показать мероприятия', keyboard)
+    await ctx.reply('Показать мероприятия', keyboard)
 })
 
 bot.command('my_events', async (ctx) => {
     if (ctx.chat.type !== 'private') {
         return
     }
-    ctx.replyWithHTML(
+    await ctx.replyWithHTML(
         config.messages.choose_category,
         Markup.inlineKeyboard([
             [Markup.button.callback(config.messages.i_m_author, 'imauthor')],
@@ -432,7 +432,7 @@ bot.action('imauthor', async (ctx) => {
     })
     await ctx.deleteMessage()
     if (events.length === 0) {
-        ctx.reply(config.messages.no_events)
+        await ctx.reply(config.messages.no_events)
     } else {
         for (let event of events) {
             const buttons = [
@@ -457,7 +457,7 @@ bot.action('imauthor', async (ctx) => {
             ]
             const keyboard = Markup.inlineKeyboard(buttons).oneTime().resize()
             const message = await eventInfo(event)
-            ctx.replyWithHTML(message, keyboard)
+            await ctx.replyWithHTML(message, keyboard)
         }
     }
 })
@@ -485,7 +485,7 @@ bot.action('imparticipant', async (ctx) => {
     const events = user.events_as_participant
     await ctx.deleteMessage()
     if (events.length === 0) {
-        ctx.reply(config.messages.no_events)
+        await ctx.reply(config.messages.no_events)
     } else {
         for (const e of events) {
             const event = await Event.findByPk(e.id, {
@@ -499,16 +499,16 @@ bot.action('imparticipant', async (ctx) => {
             ]
             const keyboard = Markup.inlineKeyboard(buttons)
             const message = await eventInfo(event)
-            ctx.replyWithHTML(message, keyboard)
+            await ctx.replyWithHTML(message, keyboard)
         }
     }
 })
 
 for (const et of config.event_types) {
-    bot.action(et, (ctx) => {
+    bot.action(et, async (ctx) => {
         ctx.session.new_event['type'] = et
         ctx.session.state = 'choose_location'
-        ctx.replyWithHTML(config.messages.choose_location)
+        await ctx.replyWithHTML(config.messages.choose_location)
     })
 }
 
@@ -1068,8 +1068,14 @@ bot.on(message('text'), async (ctx) => {
 
         await ctx.replyWithHTML(message, mode.keyboard)
     } else {
-        ctx.reply(config.messages.unknown_command)
+        await ctx.reply(config.messages.unknown_command)
     }
+})
+
+// telegram-inline-calendar отправляет сообщения без обработки ошибок:
+// без этого обработчика любой обрыв связи с Telegram завершал процесс
+process.on('unhandledRejection', (err) => {
+    console.error('❌ Unhandled rejection', err)
 })
 
 // Enable graceful stop

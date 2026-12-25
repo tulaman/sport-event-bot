@@ -263,3 +263,59 @@ test('публикация переживает обрыв соединения 
     // Соединения не переиспользуются: после ночного простоя мёртвого сокета не будет
     assert.match(log, /TG sendMessage keepAlive=false/)
 })
+
+// Команда /help отвечает через ctx.reply, /create — через библиотеку календаря,
+// которая не обрабатывает ошибки отправки
+for (const [command, port] of [['/help', '38130'], ['/create', '38131']]) {
+    test(`обрыв соединения при ответе на ${command} не роняет бота`, async (t) => {
+        const env = {
+            NODE_ENV: 'production',
+            STORAGE: tmpFile('reject.sqlite'),
+            TG_TOKEN: '123:test',
+            PORT: port,
+            WEBHOOK_DOMAIN: 'https://example.test',
+            STUB_FAIL_SENDS: '1',
+        }
+        migrate(env)
+        evaluate(
+            `require('./db').User.create({ username: 'Test', telegram_id: '42' })
+                 .then(() => { console.log('1'); process.exit(0) })`,
+            env
+        )
+        const app = start(['-r', './test/stub-telegram.js', 'app.js'], env)
+        let log = ''
+        app.stdout.on('data', (chunk) => (log += chunk))
+        app.stderr.on('data', (chunk) => (log += chunk))
+        t.after(() => app.kill('SIGKILL'))
+        await waitFor(app, /TG setWebhook[\s\S]*Listening|Listening[\s\S]*TG setWebhook/)
+
+        const webhookPath = log.match(/https:\/\/example\.test(\/[^"]+)"/)[1]
+        const from = { id: 42, is_bot: false, first_name: 'Test' }
+        const send = (text, id) =>
+            fetch(`http://127.0.0.1:${port}${webhookPath}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    update_id: id,
+                    message: {
+                        message_id: id,
+                        date: 1,
+                        from,
+                        chat: { id: 42, type: 'private' },
+                        text,
+                        entities: [{ type: 'bot_command', offset: 0, length: text.length }],
+                    },
+                }),
+            })
+
+        await send(command, 1).catch(() => {})
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        assert.match(log, /TG sendMessage FAILED ETIMEDOUT/)
+        assert.strictEqual(app.exitCode, null, `процесс завершился:\n${log}`)
+
+        log = ''
+        assert.strictEqual((await send('/help', 2)).status, 200)
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        assert.match(log, /TG sendMessage keepAlive/)
+    })
+}
